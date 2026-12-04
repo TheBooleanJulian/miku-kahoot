@@ -178,7 +178,8 @@ function doJoin() {
 
 function handleMessage(msg) {
   if (msg.type === 'error') { renderJoin(msg.message); }
-  else if (msg.type === 'joined') { myId = msg.player_id; renderWaiting(); }
+  else if (msg.type === 'joined') { myId = msg.player_id; setTitle(msg.title); renderWaiting(); }
+  else if (msg.type === 'quiz_info') { setTitle(msg.title); if (document.getElementById('waitScreen')) renderWaiting(); }
   else if (msg.type === 'round_intro') { renderRoundIntro(msg); }
   else if (msg.type === 'question') { renderQuestion(msg); }
   else if (msg.type === 'timer') { updateTimer(msg); }
@@ -189,11 +190,15 @@ function handleMessage(msg) {
   else if (msg.type === 'kicked' || msg.type === 'host_left') { renderJoin('Removed from game.'); }
 }
 
+let quizTitle = '';
+function setTitle(t) { quizTitle = t || ''; if (quizTitle) document.title = `${quizTitle} — Play`; }
+
 function renderWaiting(extra) {
   render(`
     <div id="waitScreen" class="screen">
       <button class="nav-back" onclick="backToJoin()">‹ Back</button>
       <div class="wait-pulse"></div>
+      ${quizTitle ? `<div class="dim">${escapeHtml(quizTitle)}</div>` : ''}
       <h1>You're in, ${escapeHtml(myName)}!</h1>
       <div class="dim">${extra || 'Waiting for the host to start…'}</div>
     </div>
@@ -208,7 +213,7 @@ function backToJoin() {
 }
 
 function renderRoundIntro(msg) {
-  renderWaiting(`Round ${msg.round_index + 1}: ${msg.round_title} — get ready`);
+  renderWaiting(`Round ${msg.round_index + 1}: ${escapeHtml(msg.round_title)} — get ready`);
 }
 
 const SHAPES = ['▲', '◆', '●', '■'];
@@ -225,9 +230,9 @@ function renderQuestion(msg) {
 
   let mediaHtml = '';
   if (msg.round_type === 'image' && msg.media) {
-    mediaHtml = `<div class="media-wrap"><img src="${msg.media}" alt=""></div>`;
+    mediaHtml = `<div class="media-wrap"><img src="${esc(msg.media)}" alt=""></div>`;
   } else if (msg.round_type === 'audio' && msg.media) {
-    mediaHtml = `<div class="media-wrap"><audio id="clip" src="${msg.media}" controls autoplay></audio></div>`;
+    mediaHtml = `<div class="media-wrap"><audio id="clip" src="${esc(msg.media)}" controls autoplay></audio></div>`;
   }
 
   render(`
