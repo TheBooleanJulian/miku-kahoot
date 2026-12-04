@@ -26,6 +26,8 @@ A self-hosted, Kahoot-style live trivia game for a single in-person event. One h
 - Password-protected admin dashboard (`/admin`) for editing questions and uploading image/audio media, with extension and size validation (20 MB cap)
 - Auto-generated 6-digit game PIN per host session; players can join via PIN or a direct `?pin=` link
 - Animated podium/leaderboard reveal with confetti at round and game end
+- **Community quizzes:** anyone can write their own quiz at `/create` (text and picture questions, no account) and gets a quiz code to load on the host screen. Owners can submit a quiz to the public community list, which an admin reviews at `/admin/packs`
+- Host quiz picker: built-in MIKU-19 rounds, a quiz code, or the community list; switching between rounds keeps the scores, so rounds from different quizzes can be mixed
 - Standalone local script (`scripts/cut_clips.py`) to cut 1-second song clips from YouTube via `yt-dlp` + `ffmpeg` for the audio round
 
 ## Tech Stack
@@ -34,7 +36,7 @@ A self-hosted, Kahoot-style live trivia game for a single in-person event. One h
 |---|---|
 | Backend (production) | Cloudflare Worker (`worker/index.js`): one Durable Object per room, WebSockets |
 | Backend (local dev) | FastAPI + native WebSockets (`backend/main.py`), same messages |
-| State | In-memory per room (Durable Object); quiz edits and uploaded media in R2 |
+| State | In-memory per room (Durable Object); quiz edits, community quizzes and uploaded media in R2 |
 | Frontend | Static host/player/admin screens (`backend/static`), served by route |
 | Media tooling | `yt-dlp` + `ffmpeg` (local clip-cutting script only) |
 | Hosting | Cloudflare Workers at miku-kahoot.thebooleanjulian.dev |
@@ -55,6 +57,9 @@ uvicorn main:app --reload
 - Host screen (put this on the projector/TV): `http://localhost:8000/host`
 - Player screen (share this + the PIN): `http://localhost:8000/play`
 - Admin dashboard (edit questions / upload media): `http://localhost:8000/admin`
+
+Community quizzes (`/create`, the host's quiz picker, `/admin/packs`) only exist in the Worker. To try them locally, run
+`npx wrangler dev` from the repo root instead of the FastAPI server.
 
 The host screen generates a 6-digit PIN on load. Players enter it at `/play` (or share `/play?pin=123456` directly).
 
@@ -93,7 +98,8 @@ miku-kahoot/
 │   ├── static/            # host / player / admin / landing pages
 │   └── requirements.txt
 ├── worker/
-│   └── index.js           # production: Cloudflare Worker + Room Durable Object (tests alongside)
+│   ├── index.js           # production: Cloudflare Worker + Room Durable Object (tests alongside)
+│   └── packs.js           # community quizzes: validation and R2 storage
 ├── wrangler.jsonc
 ├── scripts/
 │   └── cut_clips.py       # Local YouTube → 1s clip cutter (yt-dlp + ffmpeg)
@@ -111,6 +117,9 @@ projector and point players at `/play`.
 - Quiz edits saved in `/admin` go to R2 (`questions.json` in bucket `miku-kahoot`) and survive redeploys; until the first
   save, `backend/questions.json` is used. Uploaded media is stored in the same bucket under `media/` and served at
   `/media/...`.
+- Community quizzes are stored in the same bucket: `packs/<code>.json`, listing markers under `index/public/` and
+  `index/pending/`, pictures under `packs-media/<code>/`. Design and rules: `docs/plans/2026-12-05-community-question-packs.md`.
+- Creating and saving quizzes and uploading pictures is rate-limited per IP by the `WRITE_LIMIT` binding in `wrangler.jsonc`.
 - Tests: `cd worker && node --test`.
 
 ## Status / Roadmap
@@ -121,11 +130,13 @@ projector and point players at `/play`.
 - [x] Password-protected admin dashboard with media upload
 - [x] Animated podium reveal with confetti
 - [x] Local YouTube clip-cutting script for the audio round
+- [x] Community quizzes: create with an edit link, play by code, reviewed public list
 - [ ] Optional SQLite persistence for multi-session history/leaderboards
 - [ ] Session recovery after a mid-event redeploy
 
 ## Changelog
 
+- **2026-12-05** — Community quizzes: anyone can create a quiz at `/create` and host it by code; the host screen has a quiz picker; quizzes can be submitted to a reviewed public list (`/admin/packs`). Community text is now escaped everywhere it's shown.
 - **2026-11-03** — Moved from Zeabur to Cloudflare Workers: rooms are Durable Objects, quiz edits and uploaded media persist in R2, and the admin dashboard has no default password.
 
 - **2026-08-30** — Synced the timer via server broadcasts; split the question set into sets 1–3 with vetted sources

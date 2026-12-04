@@ -17,6 +17,8 @@
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "miku-kahoot" }],
+  // Per-IP cap on public writes (creating/saving community packs, image uploads). namespace_id is any unique number.
+  "ratelimits": [{ "name": "WRITE_LIMIT", "namespace_id": "1901", "simple": { "limit": 30, "period": 60 } }],
   // Overrides the *.thebooleanjulian.dev wildcard (Zeabur). Rollback: remove and redeploy.
   "routes": [{ "pattern": "miku-kahoot.thebooleanjulian.dev", "custom_domain": true }],
   "observability": { "enabled": true }

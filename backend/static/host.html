@@ -48,6 +48,25 @@
   .round-btn:hover { border-color: var(--teal); transform: translateY(-2px); }
   .round-btn .rt { color: var(--dim); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; }
   .round-btn .rn { font-weight: 700; font-size: 1.15rem; margin-top: 0.2rem; }
+  .quiz-bar { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; justify-content: center; }
+  .quiz-title { font-size: 1.6rem; font-weight: 700; }
+  .quiz-title .lbl { display: block; color: var(--dim); font-size: 0.75rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.25em; text-align: center; }
+  button.link-btn { background: transparent; border: 1px solid #1A2029; color: var(--text); padding: 0.45rem 0.9rem; border-radius: 999px; font-family: inherit; cursor: pointer; }
+  button.link-btn:hover { border-color: var(--teal); color: var(--teal); }
+
+  /* ---------- Quiz picker ---------- */
+  .picker-back { position: fixed; inset: 0; background: rgba(5,5,8,0.88); z-index: 20; display: flex; align-items: center; justify-content: center; padding: 2rem; }
+  .picker { background: var(--panel); border: 1px solid #1A2029; border-radius: 16px; width: 720px; max-width: 100%; max-height: 90vh; overflow-y: auto; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+  .picker h2 { font-size: 1.3rem; }
+  .picker .sec { color: var(--dim); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.15em; margin-top: 0.5rem; }
+  .picker .code-row { display: flex; gap: 0.6rem; }
+  .picker input { flex: 1; background: #07090D; border: 1px solid #1A2029; color: var(--text); border-radius: 8px; padding: 0.7rem 0.9rem; font-family: 'JetBrains Mono', monospace; font-size: 1.1rem; letter-spacing: 0.1em; }
+  .picker input:focus { outline: none; border-color: var(--teal); }
+  .pack-item { background: #07090D; border: 1px solid #1A2029; color: var(--text); border-radius: 10px; padding: 0.8rem 1rem; text-align: left; font-family: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 0.2rem; }
+  .pack-item:hover { border-color: var(--teal); }
+  .pack-item .pt { font-weight: 700; }
+  .pack-item .pm { color: var(--dim); font-size: 0.8rem; opacity: 0.75; }
+  .picker .err { color: var(--danger); min-height: 1.2em; }
 
   /* ---------- Round intro ---------- */
   .intro { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; }
@@ -155,12 +174,8 @@
 <script>
 const app = document.getElementById('app');
 let ws;
-let state = { screen: 'lobby', pin: null, players: [], rounds: [], currentPayload: null, timer: null, timeLeft: 0, timeLimit: 0 };
-
-async function loadRounds() {
-  const res = await fetch('/api/rounds');
-  state.rounds = await res.json();
-}
+let state = { screen: 'lobby', pin: null, players: [], rounds: [], title: '', packId: 'miku19', picker: false, pickerErr: '', publicPacks: null, currentPayload: null, timer: null, timeLeft: 0, timeLimit: 0 };
+const wantedPack = new URLSearchParams(location.search).get('pack');
 
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -170,7 +185,12 @@ function connect() {
 }
 
 function handleMessage(msg) {
-  if (msg.type === 'room_created') { state.pin = msg.pin; renderLobby(); }
+  if (msg.type === 'room_created') {
+    state.pin = msg.pin; setQuiz(msg); renderLobby();
+    if (wantedPack) selectPack(wantedPack);
+  }
+  else if (msg.type === 'pack_selected') { setQuiz(msg); state.picker = false; state.screen = 'lobby'; renderLobby(); }
+  else if (msg.type === 'pack_error') { state.pickerErr = msg.message; state.picker = true; renderLobby(); }
   else if (msg.type === 'players_update') { state.players = msg.players; if (state.screen === 'lobby') renderLobby(); }
   else if (msg.type === 'round_intro') { state.screen = 'intro'; renderIntro(msg); }
   else if (msg.type === 'question') { state.screen = 'question'; renderQuestion(msg); }
@@ -183,22 +203,80 @@ function handleMessage(msg) {
 
 function render(html) { app.innerHTML = html; }
 
+function setQuiz(msg) {
+  state.rounds = msg.rounds || [];
+  state.title = msg.title || 'MIKU-19 Live Quiz';
+  state.packId = msg.pack_id || 'miku19';
+  document.title = `${state.title} — Host`;
+}
+
+function selectPack(id) {
+  state.pickerErr = '';
+  ws.send(JSON.stringify({ action: 'select_pack', pack_id: String(id).trim().toLowerCase() }));
+}
+
+async function openPicker() {
+  state.picker = true; state.pickerErr = '';
+  renderLobby();
+  if (state.publicPacks === null) {
+    try { state.publicPacks = await (await fetch('/api/packs')).json(); } catch (e) { state.publicPacks = []; }
+    if (state.picker && state.screen === 'lobby') renderLobby();
+  }
+}
+function closePicker() { state.picker = false; renderLobby(); }
+
+function pickerHtml() {
+  if (!state.picker) return '';
+  const list = state.publicPacks === null ? '<div class="pm">Loading…</div>'
+    : state.publicPacks.length ? state.publicPacks.map(p => `
+      <button class="pack-item" onclick="selectPack('${escapeHtml(p.id)}')">
+        <span class="pt">${escapeHtml(p.title)}</span>
+        ${p.description ? `<span class="pm">${escapeHtml(p.description)}</span>` : ''}
+        <span class="pm mono">${p.rounds} round${p.rounds == 1 ? '' : 's'} · ${p.questions} Q${p.author ? ' · by ' + escapeHtml(p.author) : ''}</span>
+      </button>`).join('')
+    : '<div class="pm">No community quizzes yet.</div>';
+  return `
+    <div class="picker-back" onclick="if (event.target === this) closePicker()">
+      <div class="picker">
+        <h2>Choose a quiz</h2>
+        <div class="sec">Built in</div>
+        <button class="pack-item" onclick="selectPack('miku19')"><span class="pt">MIKU-19 Birthday Quiz</span><span class="pm">The original rounds</span></button>
+        <div class="sec">Have a quiz code?</div>
+        <div class="code-row">
+          <input id="packCode" placeholder="e.g. k7m2qx9p" maxlength="8" autocomplete="off" onkeydown="if (event.key === 'Enter') selectPack(this.value)">
+          <button class="ctl" onclick="selectPack(document.getElementById('packCode').value)">Load</button>
+        </div>
+        <div class="err">${escapeHtml(state.pickerErr)}</div>
+        <div class="sec">Community quizzes</div>
+        ${list}
+        <div class="pm" style="color:var(--dim)">Want your own? <a href="/create" target="_blank" style="color:var(--teal)">Create a quiz</a> — you'll get a code to load here.</div>
+        <button class="link-btn" onclick="closePicker()">Close</button>
+      </div>
+    </div>`;
+}
+
 function renderLobby() {
   const roundButtons = state.rounds.map((r, i) =>
     `<button class="round-btn" onclick="startRound(${i})">
-      <div class="rt">${r.type} · ${r.count} Q</div>
-      <div class="rn">${r.title}</div>
+      <div class="rt">${escapeHtml(r.type)} · ${r.count} Q</div>
+      <div class="rn">${escapeHtml(r.title)}</div>
     </button>`).join('');
   render(`
     <div class="lobby">
       <a class="nav-back" href="/">‹ Home</a>
+      <div class="quiz-bar">
+        <div class="quiz-title"><span class="lbl">Now playing</span>${escapeHtml(state.title)}</div>
+        <button class="link-btn" onclick="openPicker()">Change quiz</button>
+      </div>
       <div class="pin-label">Join at ${location.origin}/play — Game PIN</div>
       <div class="pin mono">${state.pin || '------'}</div>
       <div class="join-hint"><span class="player-count">${state.players.length}</span> player${state.players.length===1?'':'s'} joined</div>
       <div class="player-grid">${state.players.map(p => `<div class="chip"><span class="emoji">${escapeHtml(p.emoji || '🙂')}</span>${escapeHtml(p.name)}</div>`).join('')}</div>
       <div class="round-picker">${roundButtons}</div>
     </div>
+    ${pickerHtml()}
   `);
+  if (state.picker) { const el = document.getElementById('packCode'); if (el && !state.pickerErr) el.focus(); }
 }
 
 function startRound(idx) { ws.send(JSON.stringify({ action: 'start_round', round_index: idx })); }
@@ -227,9 +305,9 @@ function renderQuestion(msg) {
   clearInterval(state.timer);
   let mediaHtml = '';
   if (msg.round_type === 'image' && msg.media) {
-    mediaHtml = `<div class="media-wrap"><img src="${msg.media}" alt=""></div>`;
+    mediaHtml = `<div class="media-wrap"><img src="${escapeHtml(msg.media)}" alt=""></div>`;
   } else if (msg.round_type === 'audio' && msg.media) {
-    mediaHtml = `<div class="media-wrap"><audio id="clip" src="${msg.media}" autoplay></audio>
+    mediaHtml = `<div class="media-wrap"><audio id="clip" src="${escapeHtml(msg.media)}" autoplay></audio>
       <div class="audio-vis">${Array.from({length:7}).map(()=>'<div class="bar"></div>').join('')}</div></div>`;
   }
 
@@ -238,7 +316,7 @@ function renderQuestion(msg) {
   render(`
     <div class="qview">
       <div class="qbar">
-        <div class="qmeta">${msg.round_title} · Q${msg.question_index + 1}/${msg.question_count}</div>
+        <div class="qmeta">${escapeHtml(msg.round_title)} · Q${msg.question_index + 1}/${msg.question_count}</div>
         <div class="timer-wrap"><div class="timer-fill" id="timerFill"></div></div>
         <div class="timer-sec mono" id="timerSec"></div>
         <div class="answered mono" id="answeredCount">0 / ${state.players.length}</div>
@@ -410,9 +488,9 @@ function initParticles() {
   }
 }
 
-function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; }
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
-loadRounds().then(() => { initParticles(); renderLobby(); connect(); });
+initParticles(); renderLobby(); connect();
 </script>
 </body>
 </html>
