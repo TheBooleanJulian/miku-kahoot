@@ -10,6 +10,7 @@
 //
 // Secrets: ADMIN_PASSWORD (required for /admin; unlike main.py there is no built-in default). Var: ADMIN_USER.
 import bundledQuiz from '../backend/questions.json' with { type: 'json' };
+import * as packs from './packs.js';
 
 const BASE_POINTS = 1000;
 const MIN_POINTS = 100;
@@ -21,10 +22,13 @@ const CONTENT_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'im
 const NOCACHE = { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0', Pragma: 'no-cache', Expires: '0' };
 
 // ── quiz data ────────────────────────────────────────────────────────────────────────────────────────────────
-export async function loadQuiz(env) {
+// The built-in quiz (admin-edited copy in R2, else the bundled file), or a community pack by its code.
+export async function loadQuiz(env, packId = packs.DEFAULT_PACK) {
+  if (packId && packId !== packs.DEFAULT_PACK) return packs.getPack(env, packId);
   const obj = env.MEDIA ? await env.MEDIA.get('questions.json') : null;
   return obj ? obj.json() : bundledQuiz;
 }
+export const quizTitle = (quiz) => quiz?.title || quiz?.event || 'MIKU-19 Live Quiz';
 
 export const isMulti = (q) => Array.isArray(q.correct);
 export const correctIndices = (q) => (Array.isArray(q.correct) ? q.correct.map(Number).sort((a, b) => a - b) : [Number(q.correct)]);
@@ -55,6 +59,7 @@ export class Room {
     this.host = null;
     this.players = new Map(); // id -> { id, name, emoji, ws, score, streak }
     this.quiz = null;
+    this.packId = packs.DEFAULT_PACK;
     this.roundIdx = 0;
     this.questionIdx = -1;
     this.state = 'lobby'; // lobby | question | reveal | leaderboard | ended
@@ -91,11 +96,15 @@ export class Room {
     this.pin = pin;
     this.host = ws;
     this.quiz = await loadQuiz(this.env);
-    this.send(ws, { type: 'room_created', pin });
+    this.send(ws, { type: 'room_created', pin, ...this.quizInfo() });
     ws.addEventListener('message', (e) => this.onHostMessage(parse(e.data)));
     const left = () => this.hostLeft(ws);
     ws.addEventListener('close', left);
     ws.addEventListener('error', left);
+  }
+
+  quizInfo() {
+    return { pack_id: this.packId, title: quizTitle(this.quiz), rounds: packs.roundsSummary(this.quiz || {}) };
   }
 
   hostLeft(ws) {
@@ -157,8 +166,22 @@ export class Room {
     if (!msg) return;
     const action = msg.action;
 
-    if (action === 'start_round') {
-      this.quiz = await loadQuiz(this.env); // pick up admin edits between rounds, like the hot-swapped QUIZ_DATA
+    if (action === 'select_pack') {
+      // Switch quiz between rounds; scores carry over, so a host can mix rounds from several packs.
+      if (this.state === 'question') return;
+      const packId = String(msg.pack_id || packs.DEFAULT_PACK).trim().toLowerCase();
+      const quiz = await loadQuiz(this.env, packId).catch(() => null);
+      if (!quiz) return this.send(this.host, { type: 'pack_error', message: 'No quiz with that code' });
+      this.quiz = quiz;
+      this.packId = packId;
+      this.roundIdx = 0;
+      this.questionIdx = -1;
+      this.state = 'lobby';
+      this.send(this.host, { type: 'pack_selected', ...this.quizInfo() });
+      for (const p of this.players.values()) this.send(p.ws, { type: 'quiz_info', title: quizTitle(quiz) });
+    } else if (action === 'start_round') {
+      // Pick up edits between rounds, like the hot-swapped QUIZ_DATA; keep the old copy if the pack was deleted.
+      this.quiz = (await loadQuiz(this.env, this.packId).catch(() => null)) || this.quiz;
       this.roundIdx = msg.round_index ?? 0;
       this.questionIdx = -1;
       this.state = 'lobby';
@@ -277,7 +300,7 @@ export class Room {
     const id = `${name}-${1000 + Math.floor(Math.random() * 9000)}`;
     const player = { id, name, emoji, ws, score: 0, streak: 0 };
     this.players.set(id, player);
-    this.send(ws, { type: 'joined', player_id: id, name });
+    this.send(ws, { type: 'joined', player_id: id, name, title: quizTitle(this.quiz) });
     this.broadcastPlayers();
     return player;
   }
@@ -364,6 +387,103 @@ async function media(env, path) {
   return new Response(obj.body, { headers });
 }
 
+// ── community packs ──────────────────────────────────────────────────────────────────────────────────────────
+const MEDIA_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'", 'Cache-Control': 'public, max-age=86400' };
+
+// Per-IP limit on writes anyone can make (Workers Rate Limiting binding; skipped where it isn't bound, e.g. tests).
+async function limited(request, env) {
+  if (!env.WRITE_LIMIT) return false;
+  const { success } = await env.WRITE_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+  return !success;
+}
+const tooMany = () => json({ error: 'Too many changes at once. Wait a minute and try again.' }, 429);
+const editToken = (request) => request.headers.get('X-Edit-Token') || '';
+
+async function packRoutes(request, env, path, url) {
+  const method = request.method;
+  const guard = async (fn) => {
+    try { return await fn(); } catch (e) {
+      if (e instanceof packs.Invalid) return json({ error: e.message }, 422);
+      throw e;
+    }
+  };
+
+  if (path === '/api/packs') {
+    if (method === 'GET') return json(await packs.listPacks(env, 'public'));
+    if (method === 'POST') {
+      if (await limited(request, env)) return tooMany();
+      const body = await request.json().catch(() => null);
+      return guard(async () => {
+        const { pack, token } = await packs.createPack(env, body);
+        return json({ ok: true, pack: packs.ownerView(pack), token }, 201);
+      });
+    }
+    return json({ detail: 'Method Not Allowed' }, 405);
+  }
+
+  const m = /^\/api\/packs\/([^/]+)(\/rounds|\/submit|\/media)?$/.exec(path);
+  if (!m) return notFound();
+  const pack = await packs.getPack(env, m[1]);
+  if (!pack) return json({ error: 'No quiz with that code' }, 404);
+  const sub = m[2] || '';
+
+  if (sub === '/rounds' && method === 'GET') {
+    return json({ id: pack.id, title: pack.title, author: pack.author, status: pack.status, rounds: packs.roundsSummary(pack) });
+  }
+  if (!(await packs.canEdit(pack, editToken(request)))) return json({ error: 'This edit link is not valid' }, 403);
+
+  if (sub === '' && method === 'GET') return json(packs.ownerView(pack));
+  if (sub === '' && method === 'PUT') {
+    if (await limited(request, env)) return tooMany();
+    const body = await request.json().catch(() => null);
+    return guard(async () => json({ ok: true, pack: packs.ownerView(await packs.updatePack(env, pack, body)) }));
+  }
+  if (sub === '' && method === 'DELETE') {
+    await packs.deletePack(env, pack);
+    return json({ ok: true });
+  }
+  if (sub === '/submit' && method === 'POST') {
+    if (pack.status === 'public') return json({ ok: true, pack: packs.ownerView(pack) });
+    return json({ ok: true, pack: packs.ownerView(await packs.setStatus(env, pack, 'pending')) });
+  }
+  if (sub === '/media' && method === 'POST') {
+    if (await limited(request, env)) return tooMany();
+    const form = await request.formData().catch(() => null);
+    return guard(async () => json({ ok: true, media: await packs.uploadPackImage(env, pack, form && form.get('file'), url.searchParams.get('question_id')) }));
+  }
+  return json({ detail: 'Method Not Allowed' }, 405);
+}
+
+async function adminPackRoutes(request, env, path) {
+  const method = request.method;
+  if (path === '/api/admin/packs' && method === 'GET') {
+    return json({ pending: await packs.listPacks(env, 'pending'), public: await packs.listPacks(env, 'public') });
+  }
+  const m = /^\/api\/admin\/packs\/([^/]+)(\/approve|\/reject|\/unpublish)?$/.exec(path);
+  if (!m) return notFound();
+  const pack = await packs.getPack(env, m[1]);
+  if (!pack) return json({ error: 'No quiz with that code' }, 404);
+  const action = m[2] || '';
+  if (action === '' && method === 'GET') return json(packs.ownerView(pack));
+  if (action === '' && method === 'DELETE') {
+    await packs.deletePack(env, pack);
+    return json({ ok: true });
+  }
+  if (method !== 'POST') return json({ detail: 'Method Not Allowed' }, 405);
+  const body = await request.json().catch(() => ({}));
+  const status = { '/approve': 'public', '/reject': 'rejected', '/unpublish': 'private' }[action];
+  return json({ ok: true, pack: packs.summary(await packs.setStatus(env, pack, status, body?.note)) });
+}
+
+async function packMedia(env, path) {
+  const obj = await env.MEDIA.get(path.replace(/^\/media\/packs\//, 'packs-media/'));
+  if (!obj) return notFound();
+  const headers = new Headers(MEDIA_HEADERS);
+  obj.writeHttpMetadata(headers);
+  headers.set('ETag', obj.httpEtag);
+  return new Response(obj.body, { headers });
+}
+
 function randomPin() {
   return String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
 }
@@ -395,6 +515,9 @@ export default {
     if (method === 'GET' && path === '/') return page(request, env, 'index.html');
     if (method === 'GET' && path === '/host') return page(request, env, 'host.html');
     if (method === 'GET' && path === '/play') return page(request, env, 'player.html');
+    if (method === 'GET' && path === '/create') return page(request, env, 'create.html');
+    if (path === '/api/packs' || path.startsWith('/api/packs/')) return packRoutes(request, env, path, url);
+    if (method === 'GET' && /^\/media\/packs\/[a-z0-9]{8}\/[A-Za-z0-9_-]+\.[a-z]+$/.test(path)) return packMedia(env, path);
     if (method === 'GET' && path === '/healthz') return json({ status: 'pass', admin: env.ADMIN_PASSWORD ? 'configured' : 'disabled' });
 
     if (method === 'GET' && path === '/api/rounds') {
@@ -403,9 +526,11 @@ export default {
     }
     if (method === 'GET' && /^\/media\/(images|audio)\/[^/]+$/.test(path)) return media(env, path);
 
-    if (path === '/admin' || path === '/api/questions' || path === '/api/media') {
+    if (path === '/admin' || path === '/admin/packs' || path === '/api/questions' || path === '/api/media' || path.startsWith('/api/admin/')) {
       if (!isAdmin(request, env)) return unauthorized();
       if (method === 'GET' && path === '/admin') return page(request, env, 'admin.html');
+      if (method === 'GET' && path === '/admin/packs') return page(request, env, 'admin-packs.html');
+      if (path.startsWith('/api/admin/packs')) return adminPackRoutes(request, env, path);
       if (method === 'GET' && path === '/api/questions') return json(await loadQuiz(env));
       if (method === 'POST' && path === '/api/questions') {
         const data = await request.json().catch(() => null);

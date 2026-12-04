@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MIKU-19 — Community quizzes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --void: #050508; --panel: #0A0E14; --teal: #00D4C8; --gold: #F5C842; --text: #E8ECF0; --dim: #A9B2BD; --danger: #FF5C7A; --line: #1A2029; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; background: var(--void); color: var(--text); font-family: 'Space Grotesk', sans-serif; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  a { color: var(--teal); }
+  header { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--void); z-index: 10; }
+  header .brand { font-weight: 700; }
+  header .brand .teal { color: var(--teal); }
+  .spacer { flex: 1; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+  h2 { font-size: 1.05rem; margin-top: 0.8rem; }
+  .item { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.2rem; display: flex; flex-direction: column; gap: 0.6rem; }
+  .item .top { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+  .item .t { font-weight: 700; }
+  .muted { color: var(--dim); font-size: 0.85rem; }
+  .btn { background: var(--panel); border: 1px solid var(--line); color: var(--text); padding: 0.45rem 0.85rem; border-radius: 8px; cursor: pointer; font-family: inherit; font-size: 0.85rem; text-decoration: none; }
+  .btn:hover { border-color: var(--teal); }
+  .btn.accent { background: var(--teal); color: #00201D; border: none; font-weight: 700; }
+  .btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+  .preview { border-top: 1px solid var(--line); padding-top: 0.6rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.9rem; }
+  .preview .q { line-height: 1.4; }
+  .preview .ok { color: var(--teal); }
+  .preview img { max-height: 120px; max-width: 260px; border-radius: 6px; display: block; margin: 0.3rem 0; }
+  .empty { color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">MIKU-19 <span class="teal">/ Community quizzes</span></div>
+  <span class="spacer"></span>
+  <a class="btn" href="/admin">Built-in quiz editor</a>
+</header>
+<div class="wrap" id="wrap">Loading…</div>
+
+<script>
+// Review queue for community packs (admin only: the page and its API sit behind the same Basic Auth as /admin).
+const wrap = document.getElementById('wrap');
+const open = new Set();
+const details = {};
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML.replace(/"/g, '&quot;'); }
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, opts);
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok || out.error) throw new Error(out.error || `Request failed (${res.status})`);
+  return out;
+}
+
+let lists = { pending: [], public: [] };
+async function load() {
+  lists = await api('/api/admin/packs');
+  render();
+}
+
+function render() {
+  wrap.innerHTML = `
+    <div class="muted">Private quizzes never appear here: they are only playable by people who have their code.
+      Anything listed publicly was approved here, and any edit by the owner sends it back to the queue.</div>
+    <h2>Waiting for review (${lists.pending.length})</h2>
+    ${lists.pending.map(p => item(p, true)).join('') || '<div class="empty">Nothing waiting.</div>'}
+    <h2>Public (${lists.public.length})</h2>
+    ${lists.public.map(p => item(p, false)).join('') || '<div class="empty">No public quizzes yet.</div>'}`;
+}
+
+function item(p, pending) {
+  return `<div class="item">
+    <div class="top">
+      <span class="t">${escapeHtml(p.title)}</span>
+      <span class="mono muted">${escapeHtml(p.id)}</span>
+      <span class="muted">${p.rounds} rounds · ${p.questions} Q${p.author ? ' · by ' + escapeHtml(p.author) : ''} · ${escapeHtml((p.updated || '').slice(0, 10))}</span>
+      <span class="spacer"></span>
+      <button class="btn" onclick="toggle('${escapeHtml(p.id)}')">${open.has(p.id) ? 'Hide' : 'Review questions'}</button>
+      <a class="btn" href="/host?pack=${escapeHtml(p.id)}" target="_blank">Host</a>
+      ${pending
+        ? `<button class="btn accent" onclick="act('${escapeHtml(p.id)}', 'approve')">Approve</button>
+           <button class="btn danger" onclick="act('${escapeHtml(p.id)}', 'reject', true)">Reject…</button>`
+        : `<button class="btn danger" onclick="act('${escapeHtml(p.id)}', 'unpublish', true)">Unlist…</button>`}
+      <button class="btn danger" onclick="remove('${escapeHtml(p.id)}')">Delete</button>
+    </div>
+    ${p.description ? `<div class="muted">${escapeHtml(p.description)}</div>` : ''}
+    ${open.has(p.id) ? preview(details[p.id]) : ''}
+  </div>`;
+}
+
+function preview(pack) {
+  if (!pack) return '<div class="preview muted">Loading…</div>';
+  return `<div class="preview">${pack.rounds.map(r => `
+    <div><b>${escapeHtml(r.title)}</b> <span class="muted">(${escapeHtml(r.type)})</span></div>
+    ${r.questions.map((q, i) => {
+      const ok = [].concat(q.correct);
+      return `<div class="q">${i + 1}. ${escapeHtml(q.question)}
+        ${q.media ? `<img src="${escapeHtml(q.media)}" alt="">` : ''}
+        <div class="muted">${q.options.map((o, oi) => ok.includes(oi) ? `<span class="ok">✓ ${escapeHtml(o)}</span>` : escapeHtml(o)).join(' · ')}</div>
+        ${q.explanation ? `<div class="muted">${escapeHtml(q.explanation)}</div>` : ''}</div>`;
+    }).join('')}`).join('')}</div>`;
+}
+
+async function toggle(id) {
+  if (open.has(id)) { open.delete(id); return render(); }
+  open.add(id); render();
+  try { details[id] = await api(`/api/admin/packs/${id}`); } catch (e) { alert(e.message); open.delete(id); }
+  render();
+}
+
+async function act(id, action, askNote) {
+  let note = '';
+  if (askNote) {
+    note = prompt('Note for the owner (optional, shown in their editor):', '');
+    if (note === null) return;
+  }
+  try { await api(`/api/admin/packs/${id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note }) }); await load(); }
+  catch (e) { alert(e.message); }
+}
+
+async function remove(id) {
+  if (!confirm('Delete this quiz and its pictures for good? The owner\'s code and edit link stop working.')) return;
+  try { await api(`/api/admin/packs/${id}`, { method: 'DELETE' }); await load(); } catch (e) { alert(e.message); }
+}
+
+load().catch(e => { wrap.textContent = e.message; });
+</script>
+</body>
+</html>

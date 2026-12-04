@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
+<title>Create a quiz — MIKU-19 Live Quiz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --void: #050508; --panel: #0A0E14; --teal: #00D4C8; --gold: #F5C842;
+    --text: #E8ECF0; --dim: #A9B2BD; --danger: #FF5C7A; --line: #1A2029;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; background: var(--void); color: var(--text); font-family: 'Space Grotesk', sans-serif; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  a { color: var(--teal); }
+  header { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--void); z-index: 10; }
+  header .brand { font-weight: 700; text-decoration: none; color: var(--text); }
+  header .brand .teal { color: var(--teal); }
+  .spacer { flex: 1; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 1.5rem; display: flex; flex-direction: column; gap: 1.2rem; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.2rem 1.4rem; display: flex; flex-direction: column; gap: 0.8rem; }
+  .card h2 { font-size: 1.1rem; }
+  input[type=text], textarea, input[type=number], select {
+    background: #07090D; border: 1px solid var(--line); color: var(--text); border-radius: 8px;
+    padding: 0.6rem 0.8rem; font-family: inherit; font-size: 0.95rem; width: 100%;
+  }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--teal); }
+  .field { display: flex; flex-direction: column; gap: 0.3rem; }
+  .lbl { font-size: 0.75rem; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; }
+  .row { display: flex; gap: 0.8rem; flex-wrap: wrap; align-items: flex-end; }
+  .row > .field { flex: 1; min-width: 180px; }
+  .muted { color: var(--dim); font-size: 0.85rem; line-height: 1.5; }
+  .btn { background: var(--panel); border: 1px solid var(--line); color: var(--text); padding: 0.5rem 0.9rem; border-radius: 8px; cursor: pointer; font-family: inherit; font-size: 0.85rem; }
+  .btn:hover:not(:disabled) { border-color: var(--teal); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+  .btn.accent { background: var(--teal); color: #00201D; border: none; font-weight: 700; }
+  .rounds { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+  .round-btn { background: var(--panel); border: 1px solid var(--line); color: var(--text); padding: 0.6rem 1rem; border-radius: 10px; cursor: pointer; font-family: inherit; }
+  .round-btn.active { border-color: var(--teal); color: var(--teal); }
+  .round-btn .cnt { color: var(--dim); font-size: 0.8rem; }
+  .qhead { display: flex; align-items: center; gap: 0.6rem; }
+  .qhead .idx { color: var(--dim); font-family: 'JetBrains Mono', monospace; }
+  .opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  @media (max-width: 640px) { .opt-grid { grid-template-columns: 1fr; } }
+  .opt { display: flex; align-items: center; gap: 0.5rem; }
+  .opt .shape { width: 20px; text-align: center; font-weight: 700; flex-shrink: 0; }
+  .opt.correct input[type=text] { border-color: var(--teal); }
+  .cb { display: flex; align-items: center; gap: 0.3rem; color: var(--dim); font-size: 0.85rem; cursor: pointer; white-space: nowrap; }
+  .media-row { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+  .media-row img { max-height: 90px; max-width: 220px; border-radius: 6px; border: 1px solid var(--line); }
+  .share { border-color: var(--teal); }
+  .code { font-family: 'JetBrains Mono', monospace; font-size: 2rem; font-weight: 700; color: var(--teal); letter-spacing: 0.12em; }
+  .linkbox { display: flex; gap: 0.6rem; }
+  .linkbox input { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; }
+  .warn { color: var(--gold); font-size: 0.85rem; }
+  .status { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; border: 1px solid var(--line); font-size: 0.8rem; font-family: 'JetBrains Mono', monospace; }
+  .status.public { border-color: var(--teal); color: var(--teal); }
+  .status.pending { border-color: var(--gold); color: var(--gold); }
+  .status.rejected { border-color: var(--danger); color: var(--danger); }
+  .mine { display: flex; flex-direction: column; gap: 0.4rem; }
+  .mine a { text-decoration: none; }
+  .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; max-width: 420px; background: var(--panel); border: 1px solid var(--teal); color: var(--text); padding: 0.8rem 1.2rem; border-radius: 10px; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 30; }
+  .toast.show { opacity: 1; }
+  .toast.err { border-color: var(--danger); }
+  .footer { text-align: center; color: var(--dim); font-size: 0.8rem; padding: 1rem 0 2rem; }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">MIKU-19 <span class="teal">/ Create a quiz</span></a>
+  <span class="spacer"></span>
+  <button class="btn accent" id="saveBtn" onclick="save()">Save</button>
+</header>
+<div class="wrap" id="wrap"></div>
+<div class="footer mono">Built by TheBooleanJulian</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// Pack editor. A new pack is created on first save; the server returns an edit token, which lives only in this
+// page's URL fragment (never sent in requests or logs) and in this browser's localStorage list of "my quizzes".
+const SHAPES = ['▲', '◆', '●', '■'];
+const MINE_KEY = 'mikuQuizPacks';
+const wrap = document.getElementById('wrap');
+let pack = null;      // working copy: { id?, title, description, author, status?, review_note?, rounds }
+let token = '';
+let roundIdx = 0;
+let dirty = false;
+let justCreated = false;
+
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML.replace(/"/g, '&quot;'); }
+function notify(msg, ok = true) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (ok ? '' : ' err');
+  clearTimeout(notify.t);
+  notify.t = setTimeout(() => t.className = 'toast', ok ? 2500 : 5000);
+}
+const uid = () => Math.random().toString(36).slice(2, 8);
+const blankQuestion = () => ({ id: uid(), question: '', options: ['', '', '', ''], correct: 0, time_limit: 20, explanation: '', media: null });
+const blankRound = (n, type = 'text') => ({ title: `Round ${n}`, type, questions: [blankQuestion()] });
+
+function mine() { try { return JSON.parse(localStorage.getItem(MINE_KEY)) || []; } catch (e) { return []; } }
+function remember() {
+  const list = mine().filter(p => p.id !== pack.id);
+  list.unshift({ id: pack.id, title: pack.title, token });
+  localStorage.setItem(MINE_KEY, JSON.stringify(list.slice(0, 30)));
+}
+function forget(id) { localStorage.setItem(MINE_KEY, JSON.stringify(mine().filter(p => p.id !== id))); }
+const editUrl = () => `${location.origin}/create#pack=${pack.id}&token=${encodeURIComponent(token)}`;
+
+async function api(path, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (token) headers['X-Edit-Token'] = token;
+  if (opts.json !== undefined) { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(opts.json); }
+  const res = await fetch(path, { ...opts, headers });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok || out.error) throw new Error(out.error || `Request failed (${res.status})`);
+  return out;
+}
+
+async function boot() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('pack') && h.get('token')) {
+    token = h.get('token');
+    try {
+      pack = await api(`/api/packs/${encodeURIComponent(h.get('pack'))}`);
+      remember();
+    } catch (e) {
+      wrap.innerHTML = `<div class="card"><h2>Can't open this quiz</h2><div class="muted">${escapeHtml(e.message)}. It may have been deleted, or the link is incomplete.</div><div><a href="/create">Start a new quiz</a></div></div>`;
+      document.getElementById('saveBtn').disabled = true;
+      return;
+    }
+  } else {
+    pack = { title: '', description: '', author: '', rounds: [blankRound(1)] };
+  }
+  render();
+}
+
+function render() {
+  const r = pack.rounds[roundIdx] || pack.rounds[(roundIdx = 0)];
+  wrap.innerHTML = `
+    ${pack.id ? shareCard() : introCard()}
+    <div class="card">
+      <h2>About this quiz</h2>
+      <div class="field"><div class="lbl">Title (shown on the big screen)</div>
+        <input type="text" maxlength="80" value="${escapeHtml(pack.title)}" placeholder="e.g. Sarah's 30th Birthday Quiz" oninput="setPack('title', this.value)"></div>
+      <div class="row">
+        <div class="field"><div class="lbl">Short description</div>
+          <input type="text" maxlength="300" value="${escapeHtml(pack.description)}" placeholder="Optional" oninput="setPack('description', this.value)"></div>
+        <div class="field" style="max-width:260px"><div class="lbl">Made by</div>
+          <input type="text" maxlength="40" value="${escapeHtml(pack.author)}" placeholder="Optional name" oninput="setPack('author', this.value)"></div>
+      </div>
+    </div>
+    <div class="rounds">
+      ${pack.rounds.map((rr, i) => `<button class="round-btn ${i === roundIdx ? 'active' : ''}" onclick="selectRound(${i})">${escapeHtml(rr.title || 'Round ' + (i + 1))} <span class="cnt">${rr.questions.length} Q</span></button>`).join('')}
+      <button class="btn" onclick="addRound()" ${pack.rounds.length >= 10 ? 'disabled' : ''}>+ Round</button>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div class="field"><div class="lbl">Round title</div><input type="text" maxlength="80" value="${escapeHtml(r.title)}" oninput="setRound('title', this.value)"></div>
+        <div class="field" style="max-width:220px"><div class="lbl">Round type</div>
+          <select onchange="setRoundType(this.value)">
+            <option value="text" ${r.type === 'text' ? 'selected' : ''}>Text questions</option>
+            <option value="image" ${r.type === 'image' ? 'selected' : ''}>Picture questions</option>
+          </select></div>
+        <button class="btn danger" onclick="removeRound()" ${pack.rounds.length <= 1 ? 'disabled' : ''}>Delete round</button>
+      </div>
+      ${r.type === 'image' && !pack.id ? '<div class="warn">Save the quiz once, then you can upload a picture for each question.</div>' : ''}
+    </div>
+    ${r.questions.map((q, qi) => questionCard(r, q, qi)).join('')}
+    <div class="row"><button class="btn" onclick="addQuestion()" ${r.questions.length >= 50 ? 'disabled' : ''}>+ Add question</button><span class="spacer"></span><button class="btn accent" onclick="save()">Save</button></div>
+  `;
+}
+
+function introCard() {
+  const list = mine();
+  return `<div class="card">
+    <h2>Make your own quiz</h2>
+    <div class="muted">Write your questions, save, and you get a <b>quiz code</b>. On the host screen, choose
+      <b>Change quiz</b> and enter the code. No account needed. Keep the edit link you get after saving: it's the only way to change the quiz later.</div>
+    ${list.length ? `<div class="lbl">Your quizzes on this device</div><div class="mine">${list.map(p => `<a href="/create#pack=${escapeHtml(p.id)}&token=${encodeURIComponent(p.token)}">${escapeHtml(p.title || p.id)} <span class="mono muted">${escapeHtml(p.id)}</span></a>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+function shareCard() {
+  const st = pack.status || 'private';
+  const stText = { private: 'Private: only people with the code can play it', pending: 'Waiting for review before it appears in the community list', public: 'Listed in the community quizzes', rejected: 'Not accepted into the community list' }[st];
+  return `<div class="card share">
+    <div class="row" style="align-items:center">
+      <div><div class="lbl">Quiz code</div><div class="code">${escapeHtml(pack.id)}</div></div>
+      <span class="spacer"></span>
+      <a class="btn accent" href="/host?pack=${escapeHtml(pack.id)}" target="_blank" style="text-decoration:none">Host this quiz →</a>
+    </div>
+    ${justCreated ? '<div class="warn">Bookmark or copy your edit link now. Anyone with it can change or delete this quiz, and it can\'t be recovered if lost.</div>' : ''}
+    <div class="field"><div class="lbl">Edit link (keep it private)</div>
+      <div class="linkbox"><input type="text" readonly value="${escapeHtml(editUrl())}" onclick="this.select()"><button class="btn" onclick="copyEdit()">Copy</button></div></div>
+    <div class="row" style="align-items:center">
+      <span class="status ${st}">${st}</span><span class="muted">${stText}</span>
+    </div>
+    ${pack.review_note ? `<div class="muted">Reviewer note: ${escapeHtml(pack.review_note)}</div>` : ''}
+    <div class="row">
+      ${st === 'private' || st === 'rejected' ? '<button class="btn" onclick="submitPack()">Share with the community…</button>' : ''}
+      <span class="spacer"></span>
+      <button class="btn danger" onclick="deletePack()">Delete quiz</button>
+    </div>
+  </div>`;
+}
+
+function questionCard(r, q, qi) {
+  const multi = Array.isArray(q.correct);
+  const correct = multi ? q.correct : [q.correct];
+  const opts = q.options.map((o, oi) => `
+    <div class="opt ${correct.includes(oi) ? 'correct' : ''}">
+      <span class="shape">${SHAPES[oi]}</span>
+      <input type="text" maxlength="120" value="${escapeHtml(o)}" placeholder="Answer ${oi + 1}" oninput="setOpt(${qi}, ${oi}, this.value)">
+      <label class="cb"><input type="checkbox" ${correct.includes(oi) ? 'checked' : ''} onchange="toggleCorrect(${qi}, ${oi}, this.checked)"> correct</label>
+      ${q.options.length > 2 ? `<button class="btn" title="Remove answer" onclick="removeOpt(${qi}, ${oi})">×</button>` : ''}
+    </div>`).join('');
+  const media = r.type !== 'image' ? '' : `
+    <div class="field"><div class="lbl">Picture (max 2 MB)</div>
+      <div class="media-row">
+        ${q.media ? `<img src="${escapeHtml(q.media)}" alt="">` : ''}
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" id="file-${qi}" ${pack.id ? '' : 'disabled'}>
+        <button class="btn" onclick="upload(${qi})" ${pack.id ? '' : 'disabled'}>Upload</button>
+        ${q.media ? `<button class="btn danger" onclick="clearMedia(${qi})">Remove</button>` : ''}
+      </div></div>`;
+  return `<div class="card">
+    <div class="qhead">
+      <span class="idx">#${qi + 1}</span>
+      <button class="btn" onclick="move(${qi}, -1)" ${qi === 0 ? 'disabled' : ''}>↑</button>
+      <button class="btn" onclick="move(${qi}, 1)" ${qi >= r.questions.length - 1 ? 'disabled' : ''}>↓</button>
+      <span class="spacer"></span>
+      <button class="btn danger" onclick="removeQuestion(${qi})" ${r.questions.length <= 1 ? 'disabled' : ''}>Delete</button>
+    </div>
+    <input type="text" maxlength="300" value="${escapeHtml(q.question)}" placeholder="Question" oninput="setQ(${qi}, 'question', this.value)">
+    <div class="opt-grid">${opts}</div>
+    <div class="row" style="align-items:center">
+      ${q.options.length < 4 ? `<button class="btn" onclick="addOpt(${qi})">+ Answer</button>` : ''}
+      <label class="cb"><input type="checkbox" ${multi ? 'checked' : ''} onchange="setMulti(${qi}, this.checked)"> More than one correct answer</label>
+      <span class="spacer"></span>
+      <label class="cb">Seconds <input type="number" min="5" max="120" value="${q.time_limit}" style="width:80px" onchange="setQ(${qi}, 'time_limit', Math.min(120, Math.max(5, parseInt(this.value) || 20)))"></label>
+    </div>
+    ${media}
+    <div class="field"><div class="lbl">Explanation (shown after the answer, optional)</div>
+      <textarea rows="2" maxlength="300" oninput="setQ(${qi}, 'explanation', this.value)">${escapeHtml(q.explanation)}</textarea></div>
+  </div>`;
+}
+
+// ── editing (inputs update the model without re-rendering, so focus is kept) ──
+const round = () => pack.rounds[roundIdx];
+const touch = () => { dirty = true; };
+function setPack(k, v) { pack[k] = v; touch(); }
+function setRound(k, v) { round()[k] = v; touch(); }
+function setRoundType(t) { round().type = t; touch(); render(); }
+function setQ(qi, k, v) { round().questions[qi][k] = v; touch(); }
+function setOpt(qi, oi, v) { round().questions[qi].options[oi] = v; touch(); }
+function selectRound(i) { roundIdx = i; render(); }
+function addRound() { pack.rounds.push(blankRound(pack.rounds.length + 1)); roundIdx = pack.rounds.length - 1; touch(); render(); }
+function removeRound() { if (confirm('Delete this round and its questions?')) { pack.rounds.splice(roundIdx, 1); roundIdx = 0; touch(); render(); } }
+function addQuestion() { round().questions.push(blankQuestion()); touch(); render(); }
+function removeQuestion(qi) { round().questions.splice(qi, 1); touch(); render(); }
+function move(qi, d) { const a = round().questions; [a[qi], a[qi + d]] = [a[qi + d], a[qi]]; touch(); render(); }
+function addOpt(qi) { round().questions[qi].options.push(''); touch(); render(); }
+function removeOpt(qi, oi) {
+  const q = round().questions[qi];
+  q.options.splice(oi, 1);
+  const fix = (c) => (c > oi ? c - 1 : c);
+  if (Array.isArray(q.correct)) q.correct = q.correct.filter(c => c !== oi).map(fix);
+  else q.correct = q.correct === oi ? 0 : fix(q.correct);
+  touch(); render();
+}
+function toggleCorrect(qi, oi, on) {
+  const q = round().questions[qi];
+  if (Array.isArray(q.correct)) {
+    const s = new Set(q.correct); on ? s.add(oi) : s.delete(oi);
+    q.correct = [...s].sort((a, b) => a - b);
+  } else if (on) q.correct = oi;
+  touch(); render();
+}
+function setMulti(qi, on) {
+  const q = round().questions[qi];
+  q.correct = on ? [].concat(q.correct) : ([].concat(q.correct)[0] ?? 0);
+  touch(); render();
+}
+function clearMedia(qi) { round().questions[qi].media = null; touch(); render(); }
+
+// ── server ──
+function payload() { return { title: pack.title, description: pack.description, author: pack.author, rounds: pack.rounds }; }
+
+async function save() {
+  try {
+    if (!pack.id) {
+      const out = await api('/api/packs', { method: 'POST', json: payload() });
+      token = out.token; pack = out.pack; justCreated = true;
+      history.replaceState(null, '', `#pack=${pack.id}&token=${encodeURIComponent(token)}`);
+      remember();
+      notify('Saved. Your quiz code is ' + pack.id);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      const wasPublic = pack.status === 'public';
+      const out = await api(`/api/packs/${pack.id}`, { method: 'PUT', json: payload() });
+      pack = out.pack; remember();
+      notify(wasPublic ? 'Saved. Changes go back to review before the community list updates.' : 'Saved');
+    }
+    dirty = false;
+    render();
+  } catch (e) { notify(e.message, false); }
+}
+
+async function upload(qi) {
+  const q = round().questions[qi];
+  const input = document.getElementById('file-' + qi);
+  if (!input.files || !input.files[0]) return notify('Choose a picture first', false);
+  const fd = new FormData();
+  fd.append('file', input.files[0]);
+  try {
+    const out = await api(`/api/packs/${pack.id}/media?question_id=${encodeURIComponent(q.id || 'q')}`, { method: 'POST', body: fd });
+    q.media = out.media; touch(); render();
+    notify('Picture added. Save to keep it.');
+  } catch (e) { notify(e.message, false); }
+}
+
+async function submitPack() {
+  if (dirty) return notify('Save your changes first', false);
+  if (!confirm('Share this quiz in the community list?\n\nIt will be reviewed first. Only share questions and pictures you have the right to use; listed quizzes can be removed at any time.')) return;
+  try { pack = (await api(`/api/packs/${pack.id}/submit`, { method: 'POST' })).pack; render(); notify('Sent for review'); }
+  catch (e) { notify(e.message, false); }
+}
+
+async function deletePack() {
+  if (!confirm('Delete this quiz for good? Its code will stop working.')) return;
+  try {
+    await api(`/api/packs/${pack.id}`, { method: 'DELETE' });
+    forget(pack.id);
+    location.hash = '';
+    location.reload();
+  } catch (e) { notify(e.message, false); }
+}
+
+async function copyEdit() {
+  try { await navigator.clipboard.writeText(editUrl()); notify('Edit link copied'); } catch (e) { notify('Select the link and copy it', false); }
+}
+
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('hashchange', () => location.reload());
+boot();
+</script>
+</body>
+</html>
