@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/assets/hero.png" alt="MIKU-19 Live Quiz: Kahoot-style live quiz with no player cap" width="100%"></p>
+
 <div align="center">
 
 # MIKU-19 Live Quiz
@@ -143,15 +145,12 @@ projector and point players at `/play`.
 - **2026-08-29** — Added player emoji picker, particles/animations, timer countdown, animated podium reveal with confetti, and a Quick Test round; password-protected the admin panel; supported image/audio questions on the player screen
 - **2026-08-28** — Initial commit: quiz backend, landing page, `/host` route, admin dashboard for editing questions and media, final podium with top-3 winners
 
+<!-- tbj:license:start · managed by tbj-brand — edits inside are overwritten -->
 ## License
 
 This project is dual licensed.
 
-- Community Edition — [GNU Affero General Public License v3 (AGPLv3)](LICENSE). Free to use, modify, and self-host. If you distribute a modified version or run it as a network service, you must make the corresponding source available.
-- Commercial License — for organisations that want to embed, modify, or distribute this software without AGPLv3's obligations. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+- **Community Edition** — [GNU Affero General Public License v3 (AGPLv3)](LICENSE). Free to use, modify, and self-host. If you distribute a modified version or run it as a network service, you must make the corresponding source available.
+- **Commercial License** — for organisations that want to embed, modify, or distribute this software without AGPLv3's obligations. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+<!-- tbj:license:end -->
 
----
-
-<div align="center">
-<sub>Built by <a href="https://github.com/TheBooleanJulian">@TheBooleanJulian</a></sub>
-</div>
