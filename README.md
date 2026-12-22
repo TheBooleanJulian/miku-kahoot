@@ -45,7 +45,9 @@ A self-hosted, Kahoot-style live trivia game for a single in-person event. One h
 
 ## Screenshots
 
-_Screenshots coming soon._
+![Home page with host, player, quiz maker and admin screens](docs/screenshots/home.png)
+
+![Quiz maker with rounds, questions and answers](docs/screenshots/create-quiz.png)
 
 ## Quick Start
 
