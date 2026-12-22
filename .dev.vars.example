@@ -1,0 +1,3 @@
+# Local development values for `wrangler dev`. Copy to .dev.vars (git-ignored).
+# In production set each with `npx wrangler secret put NAME`.
+ADMIN_PASSWORD=
