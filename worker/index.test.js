@@ -168,6 +168,8 @@ test('pages are served by route only, with no-cache headers; raw .html paths 404
   assert.equal(await res.text(), 'file:/player.html');
   assert.match(res.headers.get('Cache-Control'), /no-store/);
   assert.equal((await call(env, '/admin.html')).status, 404);
+  assert.equal(await (await call(env, '/shell/tbj-shell.js')).text(), 'file:/shell/tbj-shell.js');
+  assert.equal((await call(env, '/shell/other.js')).status, 404);
 });
 
 test('admin needs Basic Auth, and is disabled without ADMIN_PASSWORD', async () => {

@@ -19,6 +19,8 @@ const DEFAULT_EMOJI = '🙂';
 const IMAGE_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
 const AUDIO_EXT = ['.mp3', '.ogg', '.wav'];
 const CONTENT_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav' };
+// The shared main menu, settings and news (backend/static/shell, copied from thebooleanjulian-games).
+const MENU_FILES = new Set(['/shell/tbj-splash.js', '/shell/tbj-shell.js', '/shell/tbj-shell.css', '/menu-keys.js', '/build.js', '/news.json']);
 const NOCACHE = { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0', Pragma: 'no-cache', Expires: '0' };
 
 // ── quiz data ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -516,6 +518,7 @@ export default {
     if (method === 'GET' && path === '/host') return page(request, env, 'host.html');
     if (method === 'GET' && path === '/play') return page(request, env, 'player.html');
     if (method === 'GET' && path === '/create') return page(request, env, 'create.html');
+    if (method === 'GET' && MENU_FILES.has(path)) return page(request, env, path.slice(1));
     if (path === '/api/packs' || path.startsWith('/api/packs/')) return packRoutes(request, env, path, url);
     if (method === 'GET' && /^\/media\/packs\/[a-z0-9]{8}\/[A-Za-z0-9_-]+\.[a-z]+$/.test(path)) return packMedia(env, path);
     if (method === 'GET' && path === '/healthz') return json({ status: 'pass', admin: env.ADMIN_PASSWORD ? 'configured' : 'disabled' });
