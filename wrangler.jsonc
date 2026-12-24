@@ -7,6 +7,8 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
+  // Writes build.js, the commit the main menu shows.
+  "build": { "command": "node worker/stamp.mjs backend/static/build.js" },
   "vars": { "ADMIN_USER": "admin" },
   "assets": {
     "directory": "./backend/static",

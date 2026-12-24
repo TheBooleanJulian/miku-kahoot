@@ -1,0 +1,7 @@
+{ "schema": 1, "game": "miku-kahoot", "entries": [
+  { "id": "1.0.0", "type": "release", "version": "1.0.0", "date": "2026-12-24", "title": { "en": "A main menu and settings" }, "changes": [
+    { "kind": "new", "text": { "en": "One menu to join, host or create a quiz." } },
+    { "kind": "new", "text": { "en": "Set the volume of song clips, text size and reduced motion." } },
+    { "kind": "new", "text": { "en": "Answer with the number keys on a computer." } } ] },
+  { "id": "2026-12-05", "type": "news", "date": "2026-12-05", "title": { "en": "Community quizzes" }, "body": { "en": "Write your own quiz, get a code, and load it on the big screen." } }
+] }

@@ -36,6 +36,7 @@ with open(QUIZ_FILE, encoding="utf-8") as f:
     QUIZ_DATA = json.load(f)
 
 app = FastAPI()
+app.mount("/shell", StaticFiles(directory=STATIC_DIR / "shell"), name="shell")
 app.mount("/media", StaticFiles(directory=STATIC_DIR / "media"), name="media")
 
 BASE_POINTS = 1000
@@ -220,6 +221,20 @@ async def host():
 @app.get("/play")
 async def play():
     return nocache(STATIC_DIR / "player.html")
+
+
+@app.get("/{name}.js")
+async def menu_script(name: str):
+    # The shared main menu. build.js only exists once worker/stamp.mjs has run; without it the menu shows "local".
+    path = STATIC_DIR / f"{name}.js"
+    if name not in ("build", "menu-keys") or not path.is_file():
+        raise HTTPException(status_code=404)
+    return nocache(path)
+
+
+@app.get("/news.json")
+async def news():
+    return nocache(STATIC_DIR / "news.json")
 
 
 @app.get("/api/rounds")

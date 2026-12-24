@@ -6,7 +6,14 @@
 <title>MIKU-19 — Play</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/shell/tbj-shell.css">
 <style>
+  /* Menus come from the shared game shell in shell/ (never edited here), in this quiz's colours. */
+  :root { --tbj-accent: #00D4C8; --tbj-accent-ink: #00D4C8; --tbj-on-accent: #00201D; --tbj-special: #F5C842; }
+  :root[data-tbj-motion="reduce"] * { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+  :root[data-tbj-motion="reduce"] .particles { display: none; }
+  .menu-btn { position: fixed; z-index: 10; width: 44px; height: 44px; border-radius: 12px; border: 1px solid #56657A; background: var(--panel); color: var(--text); font-size: 1.1rem; cursor: pointer; top: max(0.6rem, env(safe-area-inset-top)); right: max(0.6rem, env(safe-area-inset-right)); }
+  .menu-btn:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
   :root {
     --void: #050508; --panel: #0A0E14; --teal: #00D4C8; --gold: #F5C842;
     --text: #E8ECF0; --dim: #E8ECF0; --danger: #FF5C7A; --magenta: #FF4DD0;
@@ -14,7 +21,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; background: var(--void); color: var(--text); font-family: 'Space Grotesk', sans-serif; overscroll-behavior: none; }
   .mono { font-family: 'JetBrains Mono', monospace; }
-  #app { min-height: 100vh; display: flex; flex-direction: column; position: relative; z-index: 1; }
+  #app { zoom: var(--tbj-text, 1); min-height: calc(100vh / var(--tbj-text, 1)); display: flex; flex-direction: column; position: relative; z-index: 1; }
 
   .screen { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.5rem; gap: 1.2rem; text-align: center; }
   h1 { font-size: 1.6rem; }
@@ -39,7 +46,7 @@
   @keyframes pulse2 { 0%,100% { opacity: 0.3; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.1); } }
 
   .name-tag { position: fixed; top: 0.8rem; left: 0.8rem; color: var(--dim); font-size: 0.8rem; }
-  .score-tag { position: fixed; top: 0.8rem; right: 0.8rem; color: var(--gold); font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+  .score-tag { position: fixed; top: 1.2rem; right: 4.4rem; color: var(--gold); font-family: 'JetBrains Mono', monospace; font-weight: 700; }
 
   .qhead { padding: 1rem; text-align: center; }
   .qhead .meta { color: var(--dim); font-size: 0.85rem; }
@@ -94,7 +101,7 @@
   .emoji-btn.sel { border-color: var(--gold); background: rgba(245,200,66,0.12); }
 
   /* ---------- Timer seconds ---------- */
-  .timer-row { display: flex; align-items: center; gap: 0.6rem; padding: 0 1rem; }
+  .timer-row { display: flex; align-items: center; gap: 0.6rem; padding: 0 4.4rem 0 1rem; } /* clear of the menu button */
   .timer-row .timer-wrap { flex: 1; height: 8px; background: var(--panel); border-radius: 999px; overflow: hidden; }
   .timer-sec { width: 1.6rem; text-align: center; color: var(--gold); font-weight: 700; }
 
@@ -121,7 +128,11 @@
 <body>
 <div class="particles" id="bgParticles"></div>
 <div id="app"></div>
+<button class="menu-btn" onclick="shell.pause()" aria-label="Menu" title="Menu (Esc)">☰</button>
 <canvas id="confetti-canvas"></canvas>
+<script src="/build.js"></script>
+<script src="/shell/tbj-shell.js"></script>
+<script src="/menu-keys.js"></script>
 <script>
 const app = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -140,7 +151,7 @@ function setEmoji(i) { myEmojiIdx = i; document.querySelectorAll('.emoji-btn').f
 
 const EMOJIS = ['😀','😎','🤖','🐱','🐶','🦊','🐼','🐸','🦄','🐉','👾','🌈','⚡','🍕','🍩','🌙'];
 
-function render(html) { app.innerHTML = html; }
+function render(html) { app.innerHTML = html; setClipVolume(); }
 
 function renderJoin(err, kept) {
   const pinPrefill = params.get('pin') || '';
@@ -369,6 +380,7 @@ function podCol(p, place) {
 }
 
 function startConfetti() {
+  if (shell.motion()) return;
   const canvas = document.getElementById('confetti-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
@@ -424,6 +436,26 @@ function initParticles() {
 }
 
 function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; }
+
+// The game carries on behind the menu: the host sets the pace.
+const shell = TBJShell.create({
+  id: 'miku-kahoot', title: 'MIKU-19 Live Quiz', version: '1.0.0', news: '/news.json', repo: 'TheBooleanJulian/miku-kahoot',
+  sound: ['music'], graphics: false, controls: ANSWER_KEYS, play() {},
+  pause: { live: () => true, quit: () => {
+    if (myId && !finished && !confirm('Leave this game? You would join again as a new player.')) return;
+    leaving = true; if (ws) ws.close(); location.href = '/';
+  } },
+});
+/** Song clips follow the volume in Settings. */
+function setClipVolume() { const clip = document.getElementById('clip'); if (clip) clip.volume = shell.level('music'); }
+shell.onChange(setClipVolume);
+shell.start({ menu: false });
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const action = shell.key(e); // null while typing or with the menu open
+  if (action === 'submit') { if (multi && !e.target.closest('button')) submitSelection(); }
+  else if (action) document.querySelectorAll('.ans-btn')[action.slice(-1) - 1]?.click();
+});
 
 initParticles();
 renderJoin();
