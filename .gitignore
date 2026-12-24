@@ -16,3 +16,6 @@ backend/static/media/audio/*
 !.dev.vars.example
 # Google Drive / Windows folder metadata, never commit
 desktop.ini
+
+# Written at deploy time by worker/stamp.mjs
+backend/static/build.js

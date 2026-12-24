@@ -92,6 +92,13 @@ Edit `backend/questions.json`. Each round has 13 questions:
 - Image round questions also need `"media": "/media/images/general-1.jpg"` — drop the file into `backend/static/media/images/`.
 - Song round questions need `"media": "/media/audio/song-1.mp3"` — see `scripts/cut_clips.py` for generating these from YouTube links.
 
+## Main menu
+
+The startup logo, main menu, settings, news and pause menu come from the shell shared by every TheBooleanJulian game.
+Its files are in `backend/static/shell/` and are copies: change them in `thebooleanjulian-games`, never here. The menu opens on `/`; the host and player
+screens have it behind ☰ or Esc, where the room carries on. To release: raise `version` in `index.html`, `host.html` and `player.html`,
+and add an entry to `backend/static/news.json`. The commit shown beside the version is written at deploy time by `worker/stamp.mjs`.
+
 ## Project Structure
 
 ```
@@ -140,6 +147,7 @@ projector and point players at `/play`.
 
 ## Changelog
 
+- **2026-12-24 (v1.0.0)** — Main menu, settings (song volume, text size, reduced motion, answer keys), news, and a menu on the host and player screens; closing a room with players in it asks first.
 - **2026-12-05** — Community quizzes: anyone can create a quiz at `/create` and host it by code; the host screen has a quiz picker; quizzes can be submitted to a reviewed public list (`/admin/packs`). Community text is now escaped everywhere it's shown.
 - **2026-11-03** — Moved from Zeabur to Cloudflare Workers: rooms are Durable Objects, quiz edits and uploaded media persist in R2, and the admin dashboard has no default password.
 

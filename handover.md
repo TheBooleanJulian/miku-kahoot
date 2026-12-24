@@ -1,5 +1,10 @@
 # Handover
 
+## Main menu (2026-12-24, v1.0.0)
+
+- [ ] On a real phone: join a game, press ☰ during a question, and check the volume of a song round
+- [ ] After the PR into `dev`, release with a PR `dev` → `master`, then `npx wrangler deploy` (it also writes `build.js`, the commit shown in the menu)
+
 ## Community quiz packs (2026-12-05)
 
 Built on `feature/question-packs` → [PR #3](https://github.com/TheBooleanJulian/miku-kahoot/pull/3) into `dev`.
